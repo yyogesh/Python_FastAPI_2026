@@ -10,7 +10,9 @@ from app.modules.catalog.schemas import (
     CategoryRead,
     CategoryUpdate,
     ProductCreate,
+    ProductPage,
     ProductRead,
+    ProductSearch,
     ProductUpdate,
 )
 
@@ -51,14 +53,9 @@ async def delete_category(category_id: CategoryId, db: DB) -> None:
 
 # ---------- products ----------
 
-@router.get("", response_model=list[ProductRead])
-async def list_products(
-    db: DB,
-    category_id: int | None = None,
-    skip: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
-):
-    return await service.list_products(db, category_id, skip, limit)
+@router.get("", response_model=ProductPage)
+async def search_products(search: Annotated[ProductSearch, Query()], db: DB):
+    return await service.search_products(db, search)
 
 
 @router.get("/{product_id}", response_model=ProductRead)

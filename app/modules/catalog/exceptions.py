@@ -6,6 +6,11 @@ class ProductNotFound(NotFoundError):
         super().__init__(f"Product {product_id} not found")
 
 
+class ProductAlreadyExists(ConflictError):
+    def __init__(self, name: str) -> None:
+        super().__init__(f"Product '{name}' already exists")
+
+
 class CategoryNotFound(NotFoundError):
     def __init__(self, category_id: int) -> None:
         super().__init__(f"Category {category_id} not found")

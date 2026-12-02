@@ -122,3 +122,34 @@ api POST /categories '{"name": "shoes"}'
 
 
 app.add_exception_handler(DomainError, domain_error_handler)
+
+
+Customers can filter, sort and move page by page. Then we make the busiest page fast with Redis.
+
+GET /products?category=shoes&min_price=500&max_price=3000
+
+
+{
+  "items": [ ...the products on this page... ],
+  "total": 25,
+  "page": 2,
+  "size": 10,
+  "pages": 3
+}
+
+skip = (page - 1) * size
+
+page 1, size 10 -> skip 0,  take 10 -> products 1 to 10
+page 2, size 10 -> skip 10, take 10 -> products 11 to 20
+page 3, size 10 -> skip 20, take 10 -> products 21 to 25
+
+
+OFFSET and LIMIT
+
+curl.exe -s "http://127.0.0.1:8000/products?category=shoes&min_price=500&sort=price&page=2&size=5"
+
+
+curl.exe -s "http://127.0.0.1:8000/products?category=shoes&sort=price" > $null
+
+
+docker compose stop redis

@@ -9,5 +9,7 @@ class Settings(BaseSettings):
     environment: str = "local"
     database_url: str = "postgresql+asyncpg://shop:shop@localhost:5432/shopapi"
     db_echo: bool = False
+    redis_url: str = "redis://localhost:6379/0"
+    cache_ttl_seconds: int = 60
 
 settings = Settings()

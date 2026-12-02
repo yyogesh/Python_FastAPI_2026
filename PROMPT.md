@@ -79,3 +79,66 @@ Rewrite app/modules/catalog/router.py so every endpoint is a thin wrapper around
 - Path ids use Annotated[int, Path(gt=0)] through two aliases, ProductId and CategoryId, like the DB alias.
 - Import the service module (from app.modules.catalog import service), not individual functions.
 - No HTTPException, no select, no models, no try/except in the router.
+
+
+
+
+Make product names unique in the Catalog, following the same pattern we used for category names.
+
+- models.py: add unique=True to Product.name.
+- Generate an Alembic migration with autogenerate, message "unique product name". The constraint must have an explicit name, uq_products_name, in both upgrade and downgrade. Do not run the migration.
+- catalog/exceptions.py: add ProductAlreadyExists(name), a ConflictError with the message "Product '{name}' already exists".
+- service.py: add _ensure_product_name_free(db, name, exclude_id=None), call it in create_product and, when the name changes, in update_product (excluding the product's own id). In create_product also catch IntegrityError on commit, roll back, and raise ProductAlreadyExists.
+- Do not change router.py or errors.py.
+
+Done when: the migration file uses uq_products_name, and you tell me the exact commands to check for existing duplicate names and to apply the migration.
+
+
+
+Create seed.py in the project root. It adds sample products using only the Catalog service functions (no SQL).
+Three categories: shoes, bags, watches. Reuse a category if it already exists (compare names in lower case).
+About 25 products with prices between 299 and 8999. Some products have stock 0.
+If a product name already exists, skip it. At the end, print how many products the shop has.
+
+
+In app/modules/catalog/schemas.py, add two schemas at the end. Do not change the others.
+1. ProductSearch with optional fields: q and category (text, 2 to 50 chars), min_price and max_price (0 or more),
+   in_stock (bool, default false), sort (only "newest", "price", "-price", "name"; default "newest"),
+   page (at least 1, default 1), size (1 to 50, default 10).
+   If min_price is bigger than max_price, fail with "min_price cannot be greater than max_price".
+2. ProductPage with items (list of ProductRead), total, page, size, pages.
+
+
+
+In app/modules/catalog/service.py, replace list_products with search_products(db, search: ProductSearch) -> ProductPage.
+1. A private helper _apply_filters(stmt, search) adds one WHERE per filter that is set:
+   q = name contains q (ignore case), category = join Category and compare names ignoring case,
+   min_price / max_price, in_stock = stock > 0.
+2. Count the matching rows before paging (total).
+3. Sort with a dict SORT_ORDER (sort word -> column order). Always add Product.id as a second sort.
+4. offset (page - 1) * size, limit size.
+5. Return ProductPage. pages = total / size, rounded up.
+Follow CLAUDE.md. No caching yet.
+
+
+
+In app/modules/catalog/router.py, replace GET /products (list_products) with search_products.
+Read all query parameters into one ProductSearch using Annotated[ProductSearch, Query()],
+call service.search_products and return a ProductPage. Do not change other endpoints.
+
+
+
+1. In app/core/config.py add redis_url = "redis://localhost:6379/0" and cache_ttl_seconds = 60.
+2. Create app/core/cache.py with one Redis client (redis.asyncio, decode_responses=True, socket_connect_timeout=1)
+   and async functions: cache_get(key), cache_set(key, value, ttl_seconds), cache_delete(key),
+   cache_delete_prefix(prefix) using scan_iter.
+If Redis is down, each function quietly does nothing (cache_get returns None). Catch RedisError only.
+
+
+
+In app/modules/catalog/service.py add caching with app/core/cache.py.
+1. search_products: cache only page 1. Key = PRODUCT_LIST_PREFIX + search.model_dump_json(),
+   with PRODUCT_LIST_PREFIX = "products:list:". If found, return ProductPage.model_validate_json(cached).
+   Otherwise read the database and save page.model_dump_json() for settings.cache_ttl_seconds.
+2. Add _clear_product_list_cache() that deletes every key with PRODUCT_LIST_PREFIX.
+3. Call it after a successful commit in create_product, update_product, delete_product and update_category.

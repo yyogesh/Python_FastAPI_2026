@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class CategoryCreate(BaseModel):
@@ -46,3 +47,31 @@ class ProductRead(ProductBase):
 
     id: int
     created_at: datetime
+
+class ProductSearch(BaseModel):
+    q: str | None = Field(default=None, min_length=2, max_length=50)
+    category: str | None = Field(default=None, min_length=2, max_length=50)
+    min_price: float | None = Field(default=None, ge=0)
+    max_price: float | None = Field(default=None, ge=0)
+    in_stock: bool = False
+    sort: Literal["newest", "price", "-price", "name"] = "newest"
+    page: int = Field(default=1, ge=1)
+    size: int = Field(default=10, ge=1, le=50)
+
+    @model_validator(mode="after")
+    def _check_price_range(self) -> "ProductSearch":
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("min_price cannot be greater than max_price")
+        return self
+
+
+class ProductPage(BaseModel):
+    items: list[ProductRead]
+    total: int
+    page: int
+    size: int
+    pages: int
